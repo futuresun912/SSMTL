@@ -74,7 +74,7 @@ def fit(views,labels,teacher,seed,arm='full'):
     return _fit(views,labels,teacher,seed,config(seed,arm))
 
 
-def _fit(views,labels,teacher,seed,settings):
+def _fit(views,labels,teacher,seed,settings,*,initializer=initialize):
     n = len(labels)
     x = torch.as_tensor(views,dtype=torch.float32)
     soft = torch.as_tensor(teacher,dtype=torch.float32)
@@ -89,7 +89,7 @@ def _fit(views,labels,teacher,seed,settings):
     weight = ((n-counts)/counts).sqrt()
     alpha = settings['alpha']
     target = (1-alpha)*target+alpha*soft
-    net,gains = initialize(settings['init'],settings['sd'],settings['exponent'])
+    net,gains = initializer(settings['init'],settings['sd'],settings['exponent'])
     if 'scale' in settings:
         # LeakyReLU is positively homogeneous. Scale each hidden bias by
         # the cumulative factor, so initial outputs are unchanged.
