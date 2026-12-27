@@ -37,7 +37,7 @@ def diagonal_group_prox(x, metric, l1, group, steps=28):
 
 
 @torch.no_grad()
-def epoch_prox(model, opt, reg, batches, origin=1):
+def epoch_prox(model, opt, reg, batches, origin=1, drop=None):
     """Apply feature penalties once per epoch in the final Adam metric."""
     if not reg.gamma2:
         return
@@ -47,10 +47,15 @@ def epoch_prox(model, opt, reg, batches, origin=1):
         variance = state['exp_avg_sq'] / (1-params['betas'][1]**state['step'].item())
         metric = (variance.sqrt() + params['eps']) / (batches * params['lr'])
         s = reg.phi**layer
-        w.copy_(diagonal_group_prox(w, metric, reg.gamma2/s, reg.gamma2*s))
+        l1 = 0. if drop == 'weight' else reg.gamma2/s
+        group = 0. if drop == 'neuron' else reg.gamma2*s
+        w.copy_(diagonal_group_prox(w, metric, l1, group))
 
 
-def fit_structure(train, target, reg, seed, epochs=200, shared=False, device='cpu', origin=1):
+def fit_structure(train, target, reg, seed, epochs=200, shared=False, device='cpu', origin=1,
+                  drop=None):
+    if drop not in (None, 'net_diff', 'neuron_diff', 'neuron', 'weight'):
+        raise ValueError('Unknown Table 1 term')
     torch.manual_seed(seed)
     _, tasks, hidden, batch = SETTINGS['cover']
     model = SoftSharingMLP(train.shape[1], tasks, hidden).to(device)
@@ -68,21 +73,26 @@ def fit_structure(train, target, reg, seed, epochs=200, shared=False, device='cp
         for idx in batches:
             opt.zero_grad(set_to_none=True)
             loss = F.binary_cross_entropy_with_logits(model(x[idx]), y[idx])
-            (loss + task_penalty(model, task, origin)).backward()
+            (loss + task_penalty(model, task, origin, drop)).backward()
             opt.step()
-        epoch_prox(model, opt, reg, len(batches), origin)
+        epoch_prox(model, opt, reg, len(batches), origin, drop)
     return model
 
 
-def task_penalty(model, task, origin):
-    if origin == 1 or not task.gamma1:
+def task_penalty(model, task, origin, drop=None):
+    if (origin == 1 and drop not in ('net_diff', 'neuron_diff')) or not task.gamma1:
         return model.penalty(task)
     value = model.weights[0].new_zeros(())
     for l, w in enumerate(model.weights, origin):
         d = (model.incidence @ w.flatten(1)).view(-1, *w.shape[1:])
         unit = d.norm(dim=2)
         s = task.phi**l
-        value = value + task.gamma1 * (unit.norm(dim=1).sum()/s + unit.sum()*s)
+        if drop == 'net_diff':
+            value = value + (task.gamma1*s) * unit.sum()
+        elif drop == 'neuron_diff':
+            value = value + (task.gamma1/s) * unit.norm(dim=1).sum()
+        else:
+            value = value + task.gamma1 * (unit.norm(dim=1).sum()/s + unit.sum()*s)
     return value
 
 
