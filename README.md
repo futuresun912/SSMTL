@@ -25,7 +25,23 @@ predictions = model.predict(X_test)
 print(model.coef_.shape, model.n_iter_, model.converged_)
 ```
 
-## GenGL and the paper methodology
+## V4 · Sparse training, recovery and inference
+
+The [V4 guide](V4.md) reports **17 of 18** paper means reached on new public-data splits at the original sample budgets. The four GenGL terms act during fitting. No support projection, sparsity ordering or post-fit regression enters the primary models. These runs add feature maps and classification score transformations. Natural-prevalence COVER macro AUC reaches .93395 against .9566. Increasing the training budget to 2,400 with the same holdouts gives .95780 in a separate experiment.
+
+- [All targets and split counts](results/v4_comparison.csv) and [paired baseline results](results/v4_baseline_summary.csv)
+- [Task grouping and feature recovery](experiments/V4_SYNTHETIC.md) with an adaptive extension, including a noise stress test
+- [COVER depth trends](experiments/V4_STRUCTURE.md) with two of four directions supported and [predictive model](experiments/V4_COVER.md)
+- [Hybrid matrix solver](ssmtl/hybrid.py), [diagonal proximal Adam](ssmtl/proximal.py) and [packed inference](ssmtl/compact.py)
+
+```bash
+python demo.py --solver hybrid
+python -m experiments.v4_audit --out results
+```
+
+The second command regenerates five V4 summary CSVs from the stored runs without downloading datasets.
+
+## V3 · GenGL and the paper methodology
 
 The [V3 guide](V3.md) maps Eqs. (4)–(15), Table 1 and supplementary Algorithm 1 to runnable code. It includes [general matrix and tensor operators](ssmtl/gengl.py), a [smoothed cascade solver](ssmtl/cascade.py), [multilinear regression](ssmtl/multilinear.py) and [joint MLP training](ssmtl/training.py).
 

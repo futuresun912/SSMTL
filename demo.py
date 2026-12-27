@@ -5,7 +5,7 @@ import numpy as np
 from sklearn.metrics import roc_auc_score
 from threadpoolctl import threadpool_limits
 
-from ssmtl import Problem, fit_cascade
+from ssmtl import Problem, fit_cascade, fit_hybrid
 from ssmtl.mat import read_cover, read_rf1
 from experiments.shallow import metrics, standardize
 
@@ -27,6 +27,9 @@ def regression(path, solver="admm", difference="squared"):
         fit, trace = fit_cascade(problem, **params, mu=1.e-4)
         print("Nonsmooth groups", trace.group_count, "effective steps", trace.steps)
         print("Final smooth objective", trace.objective[-1], "gradient infinity norm", trace.gradient_inf)
+    elif solver == "hybrid":
+        fit, trace = fit_hybrid(problem, gamma1=params["gamma1"], gamma2=params["gamma2"])
+        print("Original objective", trace.objective, "pairs inside radius", trace.smooth_pairs)
     else:
         fit = problem.fit(**params)
     print("Test scores", metrics(test[1], fit.predict(test[0])))
@@ -67,8 +70,8 @@ if __name__ == "__main__":
     group.add_argument("--cover", type=Path, help="Original 01_COVER_2000.mat")
     p.add_argument("--epochs", type=int, default=200)
     p.add_argument("--device", default="cpu")
-    p.add_argument("--solver", choices=["admm", "cascade"], default="admm",
-                   help="Matrix model only. Use cascade for Algorithm 1.")
+    p.add_argument("--solver", choices=["admm", "cascade", "hybrid"], default="admm",
+                   help="Use cascade for Algorithm 1 or hybrid for partial smoothing.")
     p.add_argument("--difference", choices=["squared", "absolute"], default="squared",
                    help="Matrix task-entry penalty, Table 1 or scalar Eq. (7)")
     args = p.parse_args()
@@ -80,4 +83,6 @@ if __name__ == "__main__":
                 p.error("Need at least one epoch")
             classification(args.cover, args.epochs, args.device)
         else:
+            if args.solver == "hybrid" and args.difference != "squared":
+                p.error("The hybrid solver requires --difference squared")
             regression(args.rf1, args.solver, args.difference)
