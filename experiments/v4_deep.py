@@ -10,7 +10,7 @@ import torch
 import torch.nn.functional as F
 
 from ssmtl.deep import SoftSharingMLP, GroupAdam, Penalty, scores
-from ssmtl.gengl_torch import deep_penalty
+from ssmtl.gengl_torch import deep_penalty, add_task_grad_
 from .deep import SETTINGS, split_indices, preprocess
 from .deep_extended import mnist_views
 from .v2_deep import mnist_eval_views, structure
@@ -32,8 +32,10 @@ def conditional(logits):
     return logits.log_softmax(1) + np.log(2.)
 
 
-def fit(name, x, y, val, vy, seed, reg, augment=None, epochs=160, lr=.003):
+def fit(name, x, y, val, vy, seed, reg, augment=None, epochs=160, lr=.003, direct=False):
     """BCE and both task terms by gradient, both selection terms by joint prox."""
+    if (val is None) != (vy is None) or epochs < 1:
+        raise ValueError('Supply both validation arrays or neither, and positive epochs')
     _, tasks, hidden, batch = SETTINGS[name]
     start = perf_counter()
     with torch.random.fork_rng(devices=[]):
@@ -48,12 +50,14 @@ def fit(name, x, y, val, vy, seed, reg, augment=None, epochs=160, lr=.003):
             for idx in torch.randperm(len(y)).split(batch):
                 net.zero_grad(set_to_none=True)
                 loss = F.binary_cross_entropy_with_logits(net(view[idx]), target[idx])
-                if reg.gamma1:
+                if reg.gamma1 and not direct:
                     loss = loss + deep_penalty(net.weights, reg.gamma1, 0., reg.phi,
                                                mode='task', analytic=True)
                 loss.backward()
+                if direct and reg.gamma1:
+                    add_task_grad_(net.weights, reg.gamma1, reg.phi)
                 opt.step()
-            if epoch % 5 and epoch != epochs:
+            if val is None or (epoch % 5 and epoch != epochs):
                 continue
             check = scores(vy, conditional(predict(net, val)).numpy())
             value = check['acc']+check['auc']
@@ -62,6 +66,8 @@ def fit(name, x, y, val, vy, seed, reg, augment=None, epochs=160, lr=.003):
                 best, state, winner = value, deepcopy(net.state_dict()), history[-1]
             elif epoch - winner['epoch'] >= 35:
                 break
+    if val is None:
+        return net.eval(), dict(epoch=epochs, lr=lr, **vars(reg), seconds=perf_counter()-start)
     net.load_state_dict(state)
     return net.eval(), dict(**winner, history=history, ran=epoch, lr=lr, **vars(reg),
                             seconds=perf_counter()-start)
@@ -71,8 +77,8 @@ def prepare(name, x, y, seed):
     ix = split_indices(y, SETTINGS[name][0], seed)
     if name == 'mnist':
         images = [x[s] for s in ix]
-        (train, _, _), augment = mnist_views(images, 'cpu')
-        val, test = mnist_eval_views(*images)
+        (train, _, _), augment, basis = mnist_views(images, 'cpu', return_basis=True)
+        val, test = mnist_eval_views(*images, basis=basis)
     else:
         train, val, test = preprocess(name, x, ix)
         augment = None

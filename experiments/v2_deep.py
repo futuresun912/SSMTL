@@ -127,17 +127,18 @@ def structure(net):
                 neuron_zero=1-used/groups)
 
 
-def mnist_eval_views(train_images, val_images, test_images):
+def mnist_eval_views(train_images, val_images, test_images, *, basis=None):
     """Symmetric translations of ±1 pixel using a PCA fitted only on training."""
     from sklearn.decomposition import PCA
-    pca = PCA(n_components=154, svd_solver='full').fit(train_images.astype(np.float32)/255.)
+    pca = basis if basis is not None else PCA(n_components=154, svd_solver='full').fit(
+        train_images.astype(np.float32)/255.)
 
     def views(x):
         a = x.astype(np.float32).reshape(-1, 28, 28)/255.
         p = np.pad(a, ((0, 0), (1, 1), (1, 1)))
         return np.stack([pca.transform(p[:, i:i+28, j:j+28].reshape(len(a), -1))
                          for i, j in ((1, 1), (0, 1), (2, 1), (1, 0), (1, 2))])
-    return views(val_images), views(test_images)
+    return (None if val_images is None else views(val_images)), views(test_images)
 
 
 @torch.no_grad()

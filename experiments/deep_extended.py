@@ -11,7 +11,7 @@ from .deep import SETTINGS, fit, parse_args, split_indices
 from ssmtl.deep import Penalty, scores
 
 
-def mnist_views(parts, device):
+def mnist_views(parts, device, *, return_basis=False):
     images = [x.astype(np.float32) / 255 for x in parts]
     pca = PCA(n_components=154, svd_solver="full").fit(images[0])
     raw = torch.as_tensor(images[0], device=device).reshape(-1, 1, 28, 28)
@@ -31,7 +31,8 @@ def mnist_views(parts, device):
         warped = F.grid_sample(raw, grid, align_corners=False)
         return (warped.flatten(1) - center) @ axes.T
 
-    return [np.ascontiguousarray(pca.transform(x)) for x in images], augment
+    views = [np.ascontiguousarray(pca.transform(x)) for x in images]
+    return (views, augment, pca) if return_basis else (views, augment)
 
 
 def sensor_transform(parts):
