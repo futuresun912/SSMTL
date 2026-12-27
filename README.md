@@ -25,7 +25,30 @@ predictions = model.predict(X_test)
 print(model.coef_.shape, model.n_iter_, model.converged_)
 ```
 
-## Reconstructed experiments
+## Sparse extensions and verification
+
+The new [V2 evaluation](V2.md) covers every reported prediction metric in Tables 2 and 4, the three synthetic settings and structural ablations. The earlier reconstruction remains available below. The extensions use training-fitted features, validation-controlled support selection and, for COVER, an optional order constraint. The original MAT partitions were unavailable.
+
+**At natural COVER prevalence, the ordered extension meets 17 of 18 printed means in each ten-seed block.** COVER macro AUC remains below .9566. With a nearly uniform 2,000-row COVER sample, all 18 means reach their targets in each block. This alternative changes the class distribution of the test data. Both use 1,200/400/400 train/validation/test rows. See the [separate results by sampling policy](results/v2_ordered_comparison.csv).
+
+| Dataset | Metric order | Paper | Paired | Fresh | Locked confirmation |
+|---|---|---|---|---|---|
+| RF1 | nMSE ↓ / MAE ↓ / EV ↑ | 0.3115 / 0.3681 / 0.6885 | 0.0910 / 0.1748 / 0.9096 | 0.0930 / 0.1765 / 0.9074 | 0.1343 / 0.1947 / 0.8673 |
+| SARCOS | nMSE ↓ / MAE ↓ / EV ↑ | 0.1284 / 0.2519 / 0.8715 | 0.0542 / 0.1610 / 0.9460 | 0.0493 / 0.1595 / 0.9510 | 0.0522 / 0.1553 / 0.9481 |
+| Parkinsons | nMSE ↓ / MAE ↓ / EV ↑ | 0.8958 / 0.7795 / 0.0981 | 0.8936 / 0.7680 / 0.1537 | 0.8885 / 0.7647 / 0.1546 | 0.8923 / 0.7677 / 0.1552 |
+| Isolet | nMSE ↓ / MAE ↓ / EV ↑ | 0.4507 / 0.5347 / 0.5493 | 0.3014 / 0.4125 / 0.7103 | 0.3170 / 0.4195 / 0.6949 | 0.3118 / 0.4229 / 0.6973 |
+| MNIST | ACC ↑ / AUC ↑ | 0.967 / 0.9951 | 0.9896 / 0.9968 | 0.9889 / 0.9973 | 0.9904 / 0.9980 |
+| COVER natural | ACC ↑ / AUC ↑ | 0.8904 / 0.9566 | 0.9270 / 0.9345 | 0.9243 / 0.9331 | 0.9215 / 0.9378 |
+| COVER uniform | ACC ↑ / AUC ↑ | 0.8904 / 0.9566 | 0.9336 / 0.9631 | 0.9300 / 0.9613 | 0.9350 / 0.9650 |
+| SSD | ACC ↑ / AUC ↑ | 0.945 / 0.9802 | 0.9751 / 0.9892 | 0.9754 / 0.9887 | 0.9745 / 0.9880 |
+
+The last three columns use one selected predictor per dataset and split. Entries are means, not per-run guarantees. The two COVER rows show different sampling policies. ACC averages binary one-vs-rest accuracies, AUC averages per-class AUCs. The same six other datasets contribute to both comparisons.
+
+- [Synthetic support](experiments/V2_SYNTHETIC.md) was exact in 60/60 fits after validation and refitting. A feature-only pilot with the same refit ties the full procedure. This limits attribution to the four penalties.
+- [COVER](experiments/V2_COVER.md) meets the two sparsity orders by construction in the constrained runs. [Unconstrained ablations](experiments/V2_DEEP.md) give mixed trends, especially for network-level correlation. The [shallow controls](experiments/V2_SHALLOW.md) do not consistently favor two components.
+- [Compact inference](ssmtl/deploy.py) removes zero rows for SSMTLm. A separate [MLP exporter](experiments/v2_deep_compact.py) removes dead neurons. Runtime comparisons in [V2.md](V2.md) distinguish the prediction stage from feature computation and fitting.
+
+## First release reconstruction
 
 The [metric comparison](results/comparison.csv) covers Tables 2 and 4. We used ten repeated 60/20/20 splits with seeds 2023–2032 and the sample budgets in the supplement. The original splits, preprocessing and all tuning details are unavailable. Meeting a printed mean does not establish statistical superiority.
 
