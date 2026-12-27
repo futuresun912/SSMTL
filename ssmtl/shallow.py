@@ -5,6 +5,7 @@ pairwise proximal steps independent. All arrays are float64. The per-task
 data loss is half mean squared error, summed over tasks.
 """
 from dataclasses import dataclass
+from functools import cached_property
 import numpy as np
 from scipy.linalg import cho_factor, cho_solve
 
@@ -95,8 +96,15 @@ class Problem:
         self.xmean = np.stack(self.xmean, axis=1)
         self.ymean = np.asarray(self.ymean)
         self._rho = None
+
+    @cached_property
+    def edges(self):
+        """The hybrid solver never needs this explicit pair incidence matrix."""
         i, j = np.triu_indices(self.m, 1)
-        self.edges = (np.eye(self.m)[i] - np.eye(self.m)[j]) / np.sqrt(self.m)
+        edges = np.zeros((len(i), self.m))
+        rows = np.arange(len(i))
+        edges[rows, i], edges[rows, j] = 1., -1.
+        return edges / np.sqrt(self.m)
 
     def _prepare(self, rho):
         if self._rho == rho:
