@@ -25,6 +25,12 @@ predictions = model.predict(X_test)
 print(model.coef_.shape, model.n_iter_, model.converged_)
 ```
 
+## V5 · Seven datasets and paired controls
+
+The [V5 guide](V5.md) compares all 18 paper means on ten new public-data draws. The primary models reach **16/18**. Refitting on training and validation reaches **17/18** at natural prevalence. Changing COVER training to square-root class sampling from a larger labeled pool gives **18/18** with the same test rows. The original split indices are unavailable.
+
+A [joint COVER study](experiments/V5_COVER.md#joint-outcomes) measures prediction and all four depth trends on each fitted network. The directional extension matches the four trends on average in both 20-draw blocks. Mean AUC is .95514 on new draws and .95878 on earlier paired draws against .9566. Only 1/40 fits meets both prediction targets and all four strict trends together. The guide also covers support recovery, task fusion and CPU gradient costs.
+
 ## V4 · Sparse training, recovery and inference
 
 The [V4 guide](V4.md) reports **17 of 18** paper means reached on new public-data splits at the original sample budgets. The four GenGL terms act during fitting. No support projection, sparsity ordering or post-fit regression enters the primary models. These runs add feature maps and classification score transformations. Natural-prevalence COVER macro AUC reaches .93395 against .9566. Increasing the training budget to 2,400 with the same holdouts gives .95780 in a separate experiment.
