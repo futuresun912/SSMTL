@@ -1,0 +1,20 @@
+{
+  "legacy_steps": 3,
+  "legacy_setup_seconds": 5.28085887600173,
+  "legacy_steps_seconds": 25.41700698400018,
+  "legacy_loss": [
+    300.00000000000006,
+    194.9884141145551,
+    65.09533094015157,
+    55.09003039390336
+  ],
+  "solver": "ADMM",
+  "admm_seconds": 1.2325218049991236,
+  "admm_steps": 1830,
+  "admm_converged": true,
+  "admm_test": {
+    "nmse": 0.08096337637703424,
+    "mae": 0.1652789286468547,
+    "ev": 0.9199726493755107
+  }
+}
