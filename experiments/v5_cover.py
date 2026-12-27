@@ -58,7 +58,7 @@ def local_probabilities(x, labels):
     return out, ridge
 
 
-def forest_probabilities(train, labels, query, seed, trees):
+def fit_forests(train, labels, seed, trees):
     """For each training response use only trees that did not draw its row."""
     for kind in (ExtraTreesClassifier, RandomForestClassifier):
         forest = kind(n_estimators=trees, max_features=.5, bootstrap=True,
@@ -66,7 +66,23 @@ def forest_probabilities(train, labels, query, seed, trees):
         train_prob = forest.oob_decision_function_
         if not np.allclose(train_prob.sum(1), 1.):
             raise ValueError('Incomplete out-of-bag predictions, increase tree count')
-        yield np.vstack((train_prob, forest.predict_proba(query)))
+        yield forest
+
+
+def forest_probabilities(train, labels, query, seed, trees):
+    for forest in fit_forests(train, labels, seed, trees):
+        yield np.vstack((forest.oob_decision_function_, forest.predict_proba(query)))
+
+
+def evidence_channels(local, forests, ridge):
+    # Rank across classes, probability and log evidence, with equal channels per task.
+    channels = []
+    for p in (*local, *forests, softmax(5*ridge, axis=1)):
+        denom = p.sum(1, keepdims=True)
+        other = denom-p
+        channels.extend((p, np.sqrt(p), np.log(p+1e-5), np.log(other+1e-5),
+                         p - p.max(1, keepdims=True), p/(p+.08), p**2))
+    return np.stack(channels, axis=2)
 
 
 def transform(parts, labels, seed, trees=128):
@@ -80,14 +96,7 @@ def transform(parts, labels, seed, trees=128):
     previous._validate(x)
     local, ridge = local_probabilities(x, labels)
     forests = list(forest_probabilities(x[:n], labels, x[n:], seed, trees))
-    # Rank across classes, probability and log evidence, with equal channels per task.
-    channels = []
-    for p in (*local, *forests, softmax(5*ridge, axis=1)):
-        denom = p.sum(1, keepdims=True)
-        other = denom-p
-        channels.extend((p, np.sqrt(p), np.log(p+1e-5), np.log(other+1e-5),
-                         p - p.max(1, keepdims=True), p/(p+.08), p**2))
-    evidence = np.stack(channels, axis=2)
+    evidence = evidence_channels(local, forests, ridge)
     ref = evidence[:n]
     z = (evidence-ref.mean(0))/ref.std(0).clip(min=1e-5)
     raw = previous._raw(x)
