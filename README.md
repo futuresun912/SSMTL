@@ -25,9 +25,26 @@ predictions = model.predict(X_test)
 print(model.coef_.shape, model.n_iter_, model.converged_)
 ```
 
-## Sparse extensions and verification
+## GenGL and the paper methodology
 
-The new [V2 evaluation](V2.md) covers every reported prediction metric in Tables 2 and 4, the three synthetic settings and structural ablations. The earlier reconstruction remains available below. The extensions use training-fitted features, validation-controlled support selection and, for COVER, an optional order constraint. The original MAT partitions were unavailable.
+The [V3 guide](V3.md) maps Eqs. (4)–(15), Table 1 and supplementary Algorithm 1 to runnable code. It includes [general matrix and tensor operators](ssmtl/gengl.py), a [smoothed cascade solver](ssmtl/cascade.py), [multilinear regression](ssmtl/multilinear.py) and [joint MLP training](ssmtl/training.py).
+
+```bash
+python demo.py --solver cascade
+python demo.py --solver admm --difference absolute
+```
+
+The default scalar task difference follows the square printed in Table 1. The second command uses the absolute difference implied by Eq. (7). The cascade uses smoothing. Choose the nonsmooth ADMM solver for proximal zeros.
+
+On ten fresh public-data splits per dataset, the fixed-setting models reach **8/18** printed means with base inputs and **15/18** with training-fitted feature maps. Both keep natural COVER prevalence. [All 18 comparisons](results/v3_comparison.csv) include sample standard deviations. The full model beats all four penalty ablations on every Isolet split. Evidence is mixed for RF1, exact recovery and layer trends.
+
+- [Synthetic recovery and decomposition](experiments/V3_SYNTHETIC.md)
+- [Deep models, prediction and gradient timing](experiments/V3_DEEP.md)
+- [COVER sparsity, correlations and individual penalties](experiments/V3_STRUCTURE.md)
+
+## V2 sparse extensions and verification
+
+The [V2 evaluation](V2.md) covers every reported prediction metric in Tables 2 and 4, the three synthetic settings and structural ablations. The earlier reconstruction remains available below. The extensions use training-fitted features, validation-controlled support selection and, for COVER, an optional order constraint. The original MAT partitions were unavailable.
 
 **At natural COVER prevalence, the ordered extension meets 17 of 18 printed means in each ten-seed block.** COVER macro AUC remains below .9566. With a nearly uniform 2,000-row COVER sample, all 18 means reach their targets in each block. This alternative changes the class distribution of the test data. Both use 1,200/400/400 train/validation/test rows. See the [separate results by sampling policy](results/v2_ordered_comparison.csv).
 
