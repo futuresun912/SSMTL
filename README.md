@@ -25,6 +25,26 @@ predictions = model.predict(X_test)
 print(model.coef_.shape, model.n_iter_, model.converged_)
 ```
 
+## V7 · Four-term GenGL and cached inference
+
+The [V7 guide](V7.md) compares [all 18 metrics](results/v7_comparison.csv) across seven public datasets. Natural sampling reaches **17/18** paper means in both ten-draw blocks. COVER macro AUC is .94536 against .9566. Selecting 1,200 representatives from **24,000 labeled candidates** raises AUC to .96408 and reaches **18/18** in both blocks with an enlarged labeling budget.
+
+The [four-penalty model](experiments/V7_COVER.md) exhibits all four strict depth trends on 20/20 draws per design. Separate tests use the exact geometric coefficients and include partial models and varied starts. The [cached predictor](experiments/V7_CACHED.md) speeds up training by 4.40× and single-row prediction by 1.80× in paired COVER CPU measurements against V6. See [the ablations](experiments/V7_BASE.md) for limitations on predictive superiority.
+
+```bash
+python -m experiments.v7_reproduce --verify --out results
+```
+
+## V6 · Joint prediction and layer structure
+
+The [V6 guide](V6.md) reports results on 20 new draws of all seven datasets. Natural sampling with the original training fractions reaches **17 of 18** paper means. COVER macro AUC remains below .9566. With training-only label smoothing, all four depth trends hold together on 20/20 draws and on 10/10 additional COVER draws.
+
+An alternative samples 1,200 training rows from **24,000 labeled candidates**. With smoothing it reaches **18 of 18** means, including COVER AUC .96007. The larger labeling budget limits comparability. On ten additional COVER draws AUC averages .96055 and 8/10 networks meet both prediction targets and all four strict trends. See the [matched controls and inference API](experiments/V6_COVER.md) and [raw-input comparison](experiments/V6_RAW.md). The four paper penalties and the extra direction-sharing term are tested separately.
+
+```bash
+python -m experiments.v6_reproduce --verify --out results
+```
+
 ## V5 · Seven datasets and paired controls
 
 The [V5 guide](V5.md) compares all 18 paper means on ten new public-data draws. The primary models reach **16/18**. Refitting on training and validation reaches **17/18** at natural prevalence. Changing COVER training to square-root class sampling from a larger labeled pool gives **18/18** with the same test rows. The original split indices are unavailable.
