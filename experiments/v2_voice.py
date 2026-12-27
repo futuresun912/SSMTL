@@ -20,7 +20,7 @@ def kernel(x, y):
     return .2*(x @ y.T) + .5*np.exp(-d/.6) + .3*np.exp(-d/2)
 
 
-def voice(parts, rank=96):
+def voice(parts, rank=96, *, kernel_fn=kernel):
     """A single coordinate system for all patients. No time or clinical covariates."""
     scaled = standardize([([contrasts(x) for x in xs], ys) for xs, ys in parts])
     gains = np.array([1.4, 1., .8, .5, 1.6, .85, .6, .6, .6])
@@ -32,7 +32,7 @@ def voice(parts, rank=96):
     train = sets[0][0]
     # Deterministic, balanced sampling within the randomly shuffled training fold.
     anchors = np.vstack([x[:8] for x in train])
-    values, vectors = np.linalg.eigh(kernel(anchors, anchors))
+    values, vectors = np.linalg.eigh(kernel_fn(anchors, anchors))
     keep = np.flatnonzero(values > 1.e-9)[-rank:]
     basis = vectors[:, keep] / np.sqrt(values[keep])
-    return [([kernel(x, anchors) @ basis for x in xs], ys) for xs, ys in sets]
+    return [([kernel_fn(x, anchors) @ basis for x in xs], ys) for xs, ys in sets]
