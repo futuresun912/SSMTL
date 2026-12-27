@@ -37,7 +37,7 @@ def _task_gradient(w, tv, te, radius):
     return g
 
 
-def _data_operator(problem):
+def _data_operator(problem, *, batched=False):
     """Cache a common Gram only if cheap. Otherwise keep the primal design."""
     xs, ys = zip(*problem.data)
     if all(x.shape == xs[0].shape and np.array_equal(x, xs[0]) for x in xs):
@@ -48,6 +48,19 @@ def _data_operator(problem):
             return lambda b: gram @ b - rhs, _spectrum(a)
         return lambda b: a.T @ (a @ b) - rhs, _spectrum(a)
     rhs = np.column_stack([a.T @ y for a, y in problem.data])
+    if batched:
+        # Zero padding is exact for X.T @ (X @ b). Keep the original
+        # operator for highly imbalanced tasks to bound scratch space.
+        n = max(map(len, xs))
+        if n*problem.m <= 1.5*sum(map(len, xs)):
+            a = np.zeros((problem.m, n, problem.p))
+            for j, x in enumerate(xs):
+                a[j, :len(x)] = x
+            at = a.transpose(0, 2, 1)
+            def batch_apply(b):
+                v = np.ascontiguousarray(b.T)[..., None]
+                return (at @ (a @ v))[..., 0].T - rhs
+            return batch_apply, max(_spectrum(x) for x in xs)
     def apply(b):
         grad = np.empty_like(b)
         for j, x in enumerate(xs):
@@ -57,8 +70,12 @@ def _data_operator(problem):
 
 
 def fit_hybrid(problem, gamma1=.001, gamma2=.01, phi=2., h=2, *,
-               mode='full', radius=.01, tol=1e-6, max_iter=5000, init=None):
+               mode='full', radius=.01, tol=1e-6, max_iter=5000, init=None, batched=False):
     """Solve the squared-contrast model with FISTA and gradient restart.
+
+    Set batched=True to batch similar-sized task designs for the loss
+    gradient. Padding changes neither per-task normalization nor the
+    step bound. The default retains the independent operator.
 
     Positive radius bounds smoothing of task-vector distances only. Exact
     zero rows and entries come from the joint proximal operator. The reported
@@ -74,7 +91,7 @@ def fit_hybrid(problem, gamma1=.001, gamma2=.01, phi=2., h=2, *,
     w = np.zeros(shape) if init is None else np.array(init, float, copy=True)
     if w.shape != shape or not np.isfinite(w).all():
         raise ValueError('Expected finite initial weights [components, features, tasks]')
-    data, lip = _data_operator(problem)
+    data, lip = _data_operator(problem, batched=batched)
     bound = m*float(np.max(tv/radius + 2*te)) if m > 1 else 0.
     step = 1./max(h*lip+bound, 1.e-12)
 
