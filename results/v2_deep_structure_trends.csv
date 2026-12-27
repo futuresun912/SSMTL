@@ -1,0 +1,7 @@
+origin,variant,n,neuron_zero_increases,weight_zero_decreases,net_r_increases,unit_r_decreases
+1,full,5,4,1,0,4
+1,task,5,0,0,0,1
+1,feature,5,5,0,0,5
+0,full,5,4,3,0,5
+0,task,5,0,0,0,5
+0,feature,5,4,5,0,5
