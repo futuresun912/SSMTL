@@ -126,3 +126,42 @@ class _Layer(torch.autograd.Function):
     @torch.autograd.function.once_differentiable
     def backward(ctx, grad_output):
         return grad_output * ctx.saved_tensors[0], None, None, None, None
+
+
+@torch.no_grad()
+def add_task_grad_(weights, gamma1, phi=2., *, origin=1):
+    """Accumulate the two Table 1 task subgradients into existing data gradients.
+
+    Call once after backpropagation, before stepping the proximal optimizer.
+    Use unscaled gradients and float32 or float64 parameters. This first-order
+    path needs neither an objective value nor a saved derivative graph. Tied
+    pairs get the minimum-norm subgradient zero for each vanishing norm.
+    """
+    weights = tuple(weights)
+    if (not weights or origin not in (0, 1) or not math.isfinite(gamma1) or
+            gamma1 < 0 or not math.isfinite(phi) or phi <= 0):
+        raise ValueError("Expected nonempty layers, nonnegative gamma1 and positive phi")
+    if not gamma1:
+        return
+    # Validate all layers before modifying any gradient.
+    scales = [phi**l for l in range(origin, origin+len(weights))]
+    for w, s in zip(weights, scales):
+        if (w.ndim != 3 or min(w.shape) < 1 or w.dtype not in (torch.float32, torch.float64)
+                or w.grad is None or w.grad.is_sparse or w.grad.requires_grad
+                or not s or not math.isfinite(s)):
+            raise ValueError("Expected [T,O,I] float weights with dense first-order gradients")
+    for w, s in zip(weights, scales):
+        if len(w) < 2:
+            continue
+        incidence = _incidence(len(w), w.device, w.dtype)
+        pairs = incidence @ w.flatten(1)
+        delta = pairs.view(-1, *w.shape[1:])
+        unit = delta.norm(dim=2)
+        net = unit.norm(dim=1)
+        factors = ((gamma1*s/unit).masked_fill_(unit == 0, 0.) +
+                   (gamma1/s/net).masked_fill_(net == 0, 0.)[:, None])
+        delta.mul_(factors[:, :, None])
+        if w.grad.is_contiguous():
+            w.grad.view(len(w), -1).addmm_(incidence.T, pairs)
+        else:
+            w.grad.add_((incidence.T @ pairs).view_as(w))
