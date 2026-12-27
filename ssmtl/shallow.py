@@ -50,13 +50,15 @@ def weights(gamma1, gamma2, phi, h, mode):
     return options[mode]
 
 
-def penalty(w, gamma1, gamma2, phi, mode='full'):
+def penalty(w, gamma1, gamma2, phi, mode='full', *, difference='squared'):
     """Unsmoothed regularizer. w has shape (levels, features, tasks)."""
+    if difference not in ("squared", "absolute"):
+        raise ValueError("Expected squared or absolute task differences")
     tv, te, fv, fe = weights(gamma1, gamma2, phi, len(w), mode)
     i, j = np.triu_indices(w.shape[2], 1)
     diff = w[:, :, i] - w[:, :, j]
     return float((tv * np.linalg.norm(diff, axis=1, keepdims=True)).sum()
-                 + (te * diff**2).sum()
+                 + (te * (diff**2 if difference == "squared" else np.abs(diff))).sum()
                  + (fv * np.linalg.norm(w, axis=2, keepdims=True)).sum()
                  + (fe * np.abs(w)).sum())
 
@@ -122,9 +124,11 @@ class Problem:
         self._prox, self._rho = prox, rho
 
     def fit(self, gamma1=1e-3, gamma2=1e-2, phi=2., h=2, mode='full',
-            max_iter=2000, tol=1e-5, rho=0.2, init=None):
+            max_iter=2000, tol=1e-5, rho=0.2, init=None, *, difference="squared"):
         """Solve Table A1. init can be components from a nearby training fit.
 
+        difference="squared" follows Table 1. With "absolute", Eq. (7)
+        applies even to scalar groups and the pair prox is sparse-group.
         residual_ is the maximum of normalized feasibility and iterate
         changes, checked every five updates. Inspect converged_ when capped.
         """
@@ -138,11 +142,18 @@ class Problem:
                 raise ValueError("Invalid initial components")
             z[:] = init
         d = self.edges
-        pair = bool(tv.any()) and self.m > 1
+        if difference not in ("squared", "absolute"):
+            raise ValueError("Expected squared or absolute task differences")
+        pair_l1 = difference == "absolute" and bool(te.any())
+        pair = (bool(tv.any()) or pair_l1) and self.m > 1
         task = pair or bool(te.any())
         # D.T D = I - 11'/m. The consensus normal equation has only
         # two task eigenspaces. In each, the sum across components adds
         # one rank-one term, handled with Sherman-Morrison.
+        # For scalar GenGL, prox of the pair L1 term precedes block shrinkage.
+        if pair_l1:
+            shrink_pair = te * np.sqrt(self.m) / rho
+            te = np.zeros_like(te)
         inv = 1. / (1. + int(pair) + 2 * self.m * te / rho)
         fact = inv / (1. + inv.sum())
         shrink_f, shrink_e = fv / rho, fe / rho
@@ -180,7 +191,8 @@ class Problem:
             if pair:
                 dw = w @ d.T
                 v += relax * dw + (1 - relax) * q
-                q = _shrink(v, shrink_t, 1)
+                vec = np.sign(v) * np.maximum(np.abs(v) - shrink_pair, 0.) if pair_l1 else v
+                q = _shrink(vec, shrink_t, 1)
                 v -= q
             if check:
                 err = max(np.max(np.abs(z - old_z)), np.max(np.abs(w - z)),
